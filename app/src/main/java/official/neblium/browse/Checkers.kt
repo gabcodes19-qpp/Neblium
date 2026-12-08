@@ -136,7 +136,9 @@ object Checkers {
             subtitle = subtitle,
             details = details,
             cookies = parsed.cookies,
-            paid = premium
+            paid = premium,
+            plan = if (premium) "Roblox Premium" else "Standard account",
+            accountStatus = "Active"
         )
     }
 
@@ -203,7 +205,10 @@ object Checkers {
             subtitle = "$planLabel plan · session valid",
             details = details,
             cookies = parsed.cookies,
-            paid = paid
+            paid = paid,
+            plan = planLabel,
+            renews = cycleEnd,
+            accountStatus = "Active"
         )
     }
 
@@ -276,7 +281,11 @@ object Checkers {
             details = details,
             cookies = parsed.cookies,
             note = if (paid) "" else "Session valid — no active subscription.",
-            paid = paid
+            paid = paid,
+            plan = plan.replace('_', ' ').ifBlank { "Netflix" },
+            renews = nextBilling,
+            accountStatus = membership.replace('_', ' ').lowercase(Locale.US)
+                .replaceFirstChar { it.uppercase() }
         )
     }
 
@@ -346,7 +355,9 @@ object Checkers {
             subtitle = subtitle,
             details = details,
             cookies = parsed.cookies,
-            paid = paid
+            paid = paid,
+            plan = if (plan.isBlank()) "Free" else titleCase(plan.replace('_', ' ')),
+            accountStatus = "Active"
         )
     }
 

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.InputType
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -63,6 +64,25 @@ class CheckerActivity : AppCompatActivity() {
     private lateinit var txtProgress: TextView
     private lateinit var txtSummary: TextView
 
+    private lateinit var livePanel: View
+    private lateinit var liveList: RecyclerView
+    private lateinit var txtLiveCount: TextView
+    private lateinit var txtLivePremium: TextView
+    private lateinit var txtLiveFree: TextView
+    private lateinit var txtLiveHits: TextView
+    private lateinit var txtLiveInvalid: TextView
+    private lateinit var txtLiveDead: TextView
+    private lateinit var txtLiveErrors: TextView
+
+    private val liveAdapter = LiveAdapter()
+
+    private var livePremium = 0
+    private var liveFree = 0
+    private var liveHits = 0
+    private var liveInvalid = 0
+    private var liveDead = 0
+    private var liveErrors = 0
+
     private val adapter = CheckerAdapter(
         onUse = { result -> activate(result) },
         onDirect = { result -> direct(result) },
@@ -96,8 +116,21 @@ class CheckerActivity : AppCompatActivity() {
         txtProgress = findViewById(R.id.txtProgress)
         txtSummary = findViewById(R.id.txtSummary)
 
+        livePanel = findViewById(R.id.livePanel)
+        liveList = findViewById(R.id.liveList)
+        txtLiveCount = findViewById(R.id.txtLiveCount)
+        txtLivePremium = findViewById(R.id.txtLivePremium)
+        txtLiveFree = findViewById(R.id.txtLiveFree)
+        txtLiveHits = findViewById(R.id.txtLiveHits)
+        txtLiveInvalid = findViewById(R.id.txtLiveInvalid)
+        txtLiveDead = findViewById(R.id.txtLiveDead)
+        txtLiveErrors = findViewById(R.id.txtLiveErrors)
+
         resultsList.layoutManager = LinearLayoutManager(this)
         resultsList.adapter = adapter
+
+        liveList.layoutManager = LinearLayoutManager(this)
+        liveList.adapter = liveAdapter
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<View>(R.id.btnClearResults).setOnClickListener { confirmClear() }
@@ -112,8 +145,15 @@ class CheckerActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.btnPaste).setOnClickListener { showPasteDialog() }
 
+        loadSavedResults()
         setupTabs()
         rebuild()
+    }
+
+    private fun loadSavedResults() {
+        CheckStore.load(this).forEach { result ->
+            resultsByPlatform.getOrPut(result.platform) { mutableListOf() }.add(result)
+        }
     }
 
     // ---------------------------------------------------------------- tabs
@@ -168,6 +208,7 @@ class CheckerActivity : AppCompatActivity() {
 
         val hits = results.count { it.status == CheckStatus.HIT }
         val free = results.count { it.status == CheckStatus.FREE }
+        val premium = results.count { it.paid && it.isUsable }
         val dead = results.count { it.status == CheckStatus.DEAD }
         val empty = results.count { it.status == CheckStatus.EMPTY }
         txtSummary.text = when {
@@ -176,11 +217,12 @@ class CheckerActivity : AppCompatActivity() {
                 append(selected.label)
                 append(" · ").append(results.size)
                 append(if (results.size == 1) " check" else " checks")
+                if (premium > 0) append(" · ").append(premium).append(" premium")
                 if (hits > 0) append(" · ").append(hits)
                     .append(if (hits == 1) " hit" else " hits")
-                if (free > 0) append(" · ").append(free).append(" valid")
+                if (free > 0) append(" · ").append(free).append(" free")
                 if (dead > 0) append(" · ").append(dead).append(" dead")
-                if (empty > 0) append(" · ").append(empty).append(" empty")
+                if (empty > 0) append(" · ").append(empty).append(" invalid")
             }
         }
     }
@@ -345,8 +387,20 @@ class CheckerActivity : AppCompatActivity() {
         }
         checking = true
         progressBox.visibility = View.VISIBLE
+        livePanel.visibility = View.VISIBLE
         checkProgress.progress = 0
         txtProgress.text = "Checking 0 of ${files.size}…"
+        txtLiveCount.text = "0 / ${files.size}"
+        resetLiveCounters()
+
+        // Every file gets a stable session number before checking starts so the
+        // live list and the saved results share the same S1, S2, S3 labels.
+        val firstSession = CheckStore.allocateSessions(this, files.size)
+        val sessionByIndex = files.indices.associateWith { firstSession + it }
+
+        liveAdapter.submit(
+            files.mapIndexed { index, file -> LiveRow(sessionByIndex.getValue(index), file.name) }
+        )
 
         val basePlatform = selected
         val done = AtomicInteger(0)
@@ -355,16 +409,15 @@ class CheckerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    files.chunked(PARALLEL).forEach { chunk ->
-                        chunk.map { file ->
+                    files.withIndex().chunked(PARALLEL).forEach { chunk ->
+                        chunk.map { (index, file) ->
                             async {
-                                val results = checkFile(file, basePlatform, includeEmpty)
+                                val session = sessionByIndex.getValue(index)
+                                val results = checkFile(file, basePlatform, includeEmpty, session)
                                 collected.addAll(results)
                                 val count = done.incrementAndGet()
                                 withContext(Dispatchers.Main) {
-                                    checkProgress.progress = (count * 100) / files.size
-                                    txtProgress.text =
-                                        "Checking $count of ${files.size} · ${file.name}"
+                                    onFileChecked(file, session, results, count, files.size)
                                 }
                             }
                         }.awaitAll()
@@ -379,9 +432,10 @@ class CheckerActivity : AppCompatActivity() {
                 for (result in snapshot) {
                     val bucket = resultsByPlatform
                         .getOrPut(result.platform) { mutableListOf() }
-                    bucket.removeAll { it.file == result.file }
+                    bucket.removeAll { it.file == result.file && it.platform == result.platform }
                     bucket.add(0, result)
                 }
+                persistResults()
 
                 if (jumpToHit) {
                     snapshot.firstOrNull { it.isUsable }?.let { selectPlatform(it.platform) }
@@ -390,8 +444,7 @@ class CheckerActivity : AppCompatActivity() {
                 }
 
                 rebuild()
-                val usable = snapshot.count { it.isUsable }
-                toast("Checked ${files.size} file(s) · $usable valid")
+                showDoneDialog(snapshot)
             } catch (e: Exception) {
                 toast("Check failed: ${e.message}")
             } finally {
@@ -404,7 +457,8 @@ class CheckerActivity : AppCompatActivity() {
     private fun checkFile(
         file: InputFile,
         basePlatform: Platform,
-        includeEmpty: Boolean
+        includeEmpty: Boolean,
+        session: Int
     ): List<CheckResult> {
         val matches = try {
             Platform.entries
@@ -424,12 +478,13 @@ class CheckerActivity : AppCompatActivity() {
                     status = CheckStatus.EMPTY,
                     title = "No ${basePlatform.label} session cookie",
                     subtitle = "Expected ${basePlatform.tokenName} in this file.",
-                    cookies = parsed.cookies
+                    cookies = parsed.cookies,
+                    session = session
                 )
             )
         }
 
-        return matches.map { parsed ->
+        val results = matches.map { parsed ->
             try {
                 Checkers.check(parsed.platform, parsed)
             } catch (e: Exception) {
@@ -442,6 +497,206 @@ class CheckerActivity : AppCompatActivity() {
                     cookies = parsed.cookies
                 )
             }
+        }
+
+        // A single file can hold cookies for more than one platform. The first
+        // result keeps the file's session number, extras get their own.
+        return results.mapIndexed { index, result ->
+            val assigned = if (index == 0) {
+                session
+            } else {
+                CheckStore.allocateSessions(this, 1)
+            }
+            result.copy(session = assigned)
+        }
+    }
+
+    private fun onFileChecked(
+        file: InputFile,
+        session: Int,
+        results: List<CheckResult>,
+        done: Int,
+        total: Int
+    ) {
+        checkProgress.progress = (done * 100) / total
+        txtProgress.text = "Checking $done of $total · ${file.name}"
+        txtLiveCount.text = "$done / $total"
+
+        val primary = results.minByOrNull { it.status.rank }
+        for (result in results) {
+            if (result.paid && result.isUsable) livePremium++
+            when (result.status) {
+                CheckStatus.HIT -> liveHits++
+                CheckStatus.FREE -> liveFree++
+                CheckStatus.DEAD -> liveDead++
+                CheckStatus.EMPTY -> liveInvalid++
+                CheckStatus.ERROR -> liveErrors++
+            }
+        }
+        renderLiveCounters()
+
+        if (primary != null) {
+            liveAdapter.update(session, primary.status, liveTitle(primary))
+        } else {
+            liveAdapter.update(session, CheckStatus.EMPTY, "No supported cookie in this file")
+        }
+    }
+
+    private fun liveTitle(result: CheckResult): String = buildList {
+        add(result.title.ifBlank { result.platform.label })
+        if (result.plan.isNotBlank()) add(result.plan)
+        if (result.session > 0) add("Session ${result.session}")
+    }.joinToString(" · ")
+
+    private fun resetLiveCounters() {
+        livePremium = 0
+        liveFree = 0
+        liveHits = 0
+        liveInvalid = 0
+        liveDead = 0
+        liveErrors = 0
+        renderLiveCounters()
+    }
+
+    private fun renderLiveCounters() {
+        txtLivePremium.text = livePremium.toString()
+        txtLiveFree.text = liveFree.toString()
+        txtLiveHits.text = liveHits.toString()
+        txtLiveInvalid.text = liveInvalid.toString()
+        txtLiveDead.text = liveDead.toString()
+        txtLiveErrors.text = liveErrors.toString()
+    }
+
+    private fun persistResults() {
+        val flat = resultsByPlatform.values.flatten()
+        CheckStore.save(this, flat)
+    }
+
+    // ------------------------------------------------------- done summary
+
+    private fun showDoneDialog(snapshot: List<CheckResult>) {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_check_done, null)
+        val premium = snapshot.filter { it.paid && it.isUsable }
+            .sortedBy { it.status.rank }
+        val free = snapshot.filter { it.status == CheckStatus.FREE }
+        val hits = snapshot.filter { it.status == CheckStatus.HIT }
+        val invalid = snapshot.count { it.status == CheckStatus.EMPTY }
+        val dead = snapshot.count { it.status == CheckStatus.DEAD }
+        val errors = snapshot.count { it.status == CheckStatus.ERROR }
+
+        view.findViewById<TextView>(R.id.txtDoneSubtitle).text = buildString {
+            append(snapshot.size)
+            append(if (snapshot.size == 1) " cookie checked" else " cookies checked")
+            append(" · ")
+            append(premium.size + free.size)
+            append(" usable session")
+            if (premium.size + free.size != 1) append("s")
+        }
+        view.findViewById<TextView>(R.id.txtDonePremium).text = premium.size.toString()
+        view.findViewById<TextView>(R.id.txtDoneFree).text = free.size.toString()
+        view.findViewById<TextView>(R.id.txtDoneHits).text = hits.size.toString()
+        view.findViewById<TextView>(R.id.txtDoneInvalid).text = invalid.toString()
+        view.findViewById<TextView>(R.id.txtDoneDead).text = dead.toString()
+        view.findViewById<TextView>(R.id.txtDoneErrors).text = errors.toString()
+
+        val container = view.findViewById<LinearLayout>(R.id.doneList)
+        addDoneSection(container, "PREMIUM SESSIONS", 0xFFFBBF24.toInt(), premium)
+        addDoneSection(container, "FREE SESSIONS", 0xFF38BDF8.toInt(), free)
+        addDoneSection(container, "HITS", 0xFF22C55E.toInt(), hits)
+        if (premium.isEmpty() && free.isEmpty() && hits.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "No premium, free or hit results in this run."
+                setTextColor(color(R.color.muted))
+                textSize = 12f
+                setPadding(0, dp(10), 0, dp(6))
+            }
+            container.addView(empty)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(view)
+            .create()
+        view.findViewById<View>(R.id.btnDoneClose).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun addDoneSection(
+        container: LinearLayout,
+        title: String,
+        accent: Int,
+        results: List<CheckResult>
+    ) {
+        if (results.isEmpty()) return
+
+        val header = TextView(this).apply {
+            text = "$title · ${results.size}"
+            setTextColor(accent)
+            textSize = 10f
+            letterSpacing = 0.12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(2))
+        }
+        container.addView(header)
+
+        results.forEach { result ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+
+            val chip = TextView(this).apply {
+                text = if (result.session > 0) "S${result.session}" else result.status.label
+                setTextColor(color(R.color.nebula_cyan))
+                textSize = 9f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = ContextCompat.getDrawable(this@CheckerActivity, R.drawable.bg_chip)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+            }
+            row.addView(chip)
+
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), 0, 0, 0)
+            }
+            row.addView(
+                column,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+
+            val name = TextView(this).apply {
+                text = buildString {
+                    append(result.title.ifBlank { result.platform.label })
+                    append("  ·  ")
+                    append(result.status.label)
+                }
+                setTextColor(color(R.color.text))
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            column.addView(name)
+
+            val meta = buildList {
+                add(result.platform.label)
+                if (result.plan.isNotBlank()) add(result.plan)
+                if (result.price.isNotBlank()) add(result.price)
+                if (result.renews.isNotBlank()) add("renews ${result.renews}")
+                if (result.subtitle.isNotBlank()) add(result.subtitle)
+            }.joinToString(" · ")
+            if (meta.isNotBlank()) {
+                val sub = TextView(this).apply {
+                    text = meta
+                    setTextColor(color(R.color.muted))
+                    textSize = 11f
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                column.addView(sub)
+            }
+
+            container.addView(row)
         }
     }
 
@@ -527,7 +782,7 @@ class CheckerActivity : AppCompatActivity() {
         }
         CookieStore.activate(this, result)
         rebuild()
-        toast("${result.platform.label} cookie pinned")
+        toast(sessionLabel(result).let { "${result.platform.label} session pinned ($it)" })
     }
 
     private fun direct(result: CheckResult) {
@@ -583,6 +838,10 @@ class CheckerActivity : AppCompatActivity() {
             .setMessage("Checked results for every platform are removed. Your pinned cookie stays active.")
             .setPositiveButton("Clear") { _, _ ->
                 resultsByPlatform.clear()
+                CheckStore.clear(this)
+                liveAdapter.submit(emptyList())
+                livePanel.visibility = View.GONE
+                resetLiveCounters()
                 rebuild()
                 toast("Results cleared")
             }
@@ -591,6 +850,9 @@ class CheckerActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------- helpers
+
+    private fun sessionLabel(result: CheckResult): String =
+        if (result.session > 0) "Session ${result.session}" else "latest"
 
     private fun color(resId: Int): Int = ContextCompat.getColor(this, resId)
 

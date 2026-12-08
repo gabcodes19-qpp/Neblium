@@ -11,7 +11,7 @@
     <string name="privacy">Privacy shield</string>
     <string name="cookie_checker">Cookie Checker</string>
     <string name="update_available">Update available</string>
-    <string name="update_hint">Tap to see what&apos;s new</string>
+    <string name="update_hint">Tap to see what\'s new</string>
     <string name="import_zip">ZIP</string>
     <string name="import_files">Files</string>
     <string name="paste_cookie">Paste</string>

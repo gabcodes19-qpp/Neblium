@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import java.util.Locale
 
 sealed class CheckerItem {
     data class Active(val cookie: ActiveCookie) : CheckerItem()
@@ -66,9 +67,14 @@ class CheckerAdapter(
         private val statusBar: View = view.findViewById(R.id.statusBar)
         private val txtStatus: TextView = view.findViewById(R.id.txtStatus)
         private val txtPaid: TextView = view.findViewById(R.id.txtPaid)
+        private val txtSession: TextView = view.findViewById(R.id.txtSession)
         private val txtFile: TextView = view.findViewById(R.id.txtFile)
         private val txtTitle: TextView = view.findViewById(R.id.txtTitle)
         private val txtSubtitle: TextView = view.findViewById(R.id.txtSubtitle)
+        private val subPanel: View = view.findViewById(R.id.subPanel)
+        private val txtPlan: TextView = view.findViewById(R.id.txtPlan)
+        private val txtPlanStatus: TextView = view.findViewById(R.id.txtPlanStatus)
+        private val txtPlanMeta: TextView = view.findViewById(R.id.txtPlanMeta)
         private val txtDetails: TextView = view.findViewById(R.id.txtDetails)
         private val btnCopy: MaterialButton = view.findViewById(R.id.btnCopy)
         private val btnUse: MaterialButton = view.findViewById(R.id.btnUse)
@@ -79,13 +85,46 @@ class CheckerAdapter(
             txtStatus.text = result.status.label
             txtStatus.setTextColor(result.status.color)
             txtFile.text = result.file
+            txtSession.visibility = if (result.session > 0) View.VISIBLE else View.GONE
+            txtSession.text = "S${result.session}"
             txtTitle.text = result.title.ifBlank { result.platform.label }
             txtSubtitle.text = result.subtitle
             txtSubtitle.visibility = if (result.subtitle.isBlank()) View.GONE else View.VISIBLE
 
+            val plan = result.plan.ifBlank { "" }
+            val meta = buildList {
+                if (result.price.isNotBlank()) add(result.price)
+                if (result.renews.isNotBlank()) add("renews ${result.renews}")
+            }.joinToString(" · ")
+            val hasSubscription = result.isUsable &&
+                    (plan.isNotBlank() || result.accountStatus.isNotBlank() || meta.isNotBlank())
+            subPanel.visibility = if (hasSubscription) View.VISIBLE else View.GONE
+            if (hasSubscription) {
+                txtPlan.text = plan.ifBlank { result.platform.label }
+                txtPlanStatus.visibility =
+                    if (result.accountStatus.isBlank()) View.GONE else View.VISIBLE
+                txtPlanStatus.text = result.accountStatus.uppercase(Locale.US)
+                val statusColor = if (result.accountStatus.contains("active", true)) {
+                    0xFF22C55E.toInt()
+                } else {
+                    0xFFF59E0B.toInt()
+                }
+                txtPlanStatus.setTextColor(statusColor)
+                txtPlanStatus.backgroundTintList = ColorStateList.valueOf(0x221FC77A)
+                txtPlanMeta.text = meta.ifBlank {
+                    if (result.paid) "Premium subscription active" else "No paid subscription"
+                }
+                txtPlanMeta.visibility = View.VISIBLE
+            }
+
+            val skipLabels = if (hasSubscription) {
+                setOf("Plan", "Status", "Next billing", "Premium")
+            } else {
+                emptySet()
+            }
             val lines: List<String> = buildList {
                 result.details.forEach { (label, value) ->
-                    if (value.isNotBlank()) add("• $label: $value")
+                    if (value.isNotBlank() && label !in skipLabels) add("• $label: $value")
                 }
                 if (result.note.isNotBlank()) add("• ${result.note}")
             }
@@ -93,6 +132,7 @@ class CheckerAdapter(
             txtDetails.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
 
             txtPaid.visibility = if (result.paid) View.VISIBLE else View.GONE
+            txtPaid.text = "PREMIUM"
             btnUse.visibility = if (result.isUsable) View.VISIBLE else View.GONE
             btnOpen.visibility = if (result.isUsable) View.VISIBLE else View.GONE
 
@@ -104,6 +144,7 @@ class CheckerAdapter(
 
     inner class ActiveHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val txtPlatform: TextView = view.findViewById(R.id.txtActivePlatform)
+        private val txtSession: TextView = view.findViewById(R.id.txtActiveSession)
         private val txtTitle: TextView = view.findViewById(R.id.txtActiveTitle)
         private val txtSubtitle: TextView = view.findViewById(R.id.txtActiveSubtitle)
         private val btnOpen: MaterialButton = view.findViewById(R.id.btnActiveOpen)
@@ -111,6 +152,8 @@ class CheckerAdapter(
 
         fun bind(cookie: ActiveCookie) {
             txtPlatform.text = cookie.platform.label
+            txtSession.visibility = if (cookie.session > 0) View.VISIBLE else View.GONE
+            txtSession.text = "S${cookie.session}"
             txtTitle.text = cookie.title.ifBlank { cookie.platform.label }
             val pinned = DateUtils.getRelativeTimeSpanString(
                 cookie.setAt,
@@ -118,6 +161,7 @@ class CheckerAdapter(
                 DateUtils.MINUTE_IN_MILLIS
             )
             txtSubtitle.text = listOf(
+                cookie.plan,
                 cookie.subtitle.ifBlank { "Session pinned and ready to open." },
                 "pinned $pinned"
             ).filter { it.isNotBlank() }.joinToString(" · ")

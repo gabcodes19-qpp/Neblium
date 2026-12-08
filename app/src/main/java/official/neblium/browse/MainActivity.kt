@@ -173,6 +173,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         pendingUpdate?.let { showUpdateBanner(it) }
+        val pendingDownload = prefs().getLong("pending_download", -1L)
+        if (pendingDownload > 0) {
+            UpdateManager.handleDownloadComplete(this, pendingDownload)
+        }
         maybeCheckUpdates(false)
     }
 
@@ -606,7 +610,7 @@ class MainActivity : AppCompatActivity() {
                     selectTab(index)
                 }
             }
-            val text = LinearLayout(this).apply {
+            val textBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -624,9 +628,9 @@ class MainActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            text.addView(tabTitle)
-            text.addView(tabUrl)
-            row.addView(text)
+            textBox.addView(tabTitle)
+            textBox.addView(tabUrl)
+            row.addView(textBox)
 
             val close = ImageButton(this).apply {
                 setImageResource(R.drawable.ic_close)
@@ -1015,7 +1019,7 @@ class MainActivity : AppCompatActivity() {
                 UpdateManager.notifyAvailable(this@MainActivity, info)
                 if (force) UpdateManager.showDialog(this@MainActivity, info)
             } else if (force) {
-                toast("Neblium is up to date")
+                toast("No newer Neblium release found")
             }
         }
     }

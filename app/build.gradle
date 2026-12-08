@@ -14,6 +14,7 @@ def hasSigning = keystoreFile.exists() &&
 android {
     namespace 'official.neblium.browse'
     compileSdk 35
+    buildToolsVersion '35.0.0'
 
     defaultConfig {
         applicationId "official.neblium.browse"

@@ -26,7 +26,9 @@ object CookieStore {
             platform = result.platform,
             title = result.title,
             subtitle = result.subtitle.ifBlank { result.note },
-            cookies = result.cookies
+            cookies = result.cookies,
+            session = result.session,
+            plan = result.plan
         )
         prefs(context).edit()
             .putString(PREFIX + result.platform.key, active.toJson().toString())

@@ -162,7 +162,7 @@ object UpdateManager {
         val view = activity.layoutInflater.inflate(R.layout.dialog_update, null)
         view.findViewById<TextView>(R.id.txtUpdateVersion).text = "Neblium v${info.version}"
         view.findViewById<TextView>(R.id.txtUpdateNotes).text =
-            info.notes.ifBlank { "A new Neblium build is ready to install." }
+            displayNotes(info.notes).ifBlank { "A new Neblium build is ready to install." }
 
         val dialog = MaterialAlertDialogBuilder(activity)
             .setView(view)
@@ -302,6 +302,17 @@ object UpdateManager {
     }
 
     // --------------------------------------------------------------- helpers
+
+    private fun displayNotes(raw: String): String =
+        raw.lineSequence()
+            .map { line ->
+                line.trim()
+                    .removePrefix("#").trim()
+                    .replace("**", "")
+                    .replace("`", "")
+            }
+            .joinToString("\n")
+            .trim()
 
     private fun openUrl(context: Context, url: String) {
         if (url.isBlank()) return

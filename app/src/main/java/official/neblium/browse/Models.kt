@@ -88,10 +88,10 @@ data class ParsedCookies(
 
 enum class CheckStatus(val label: String, val color: Int, val rank: Int) {
     HIT("HIT", 0xFF22C55E.toInt(), 0),
-    FREE("VALID", 0xFF38BDF8.toInt(), 1),
+    FREE("FREE", 0xFF38BDF8.toInt(), 1),
     ERROR("ERROR", 0xFFA855F7.toInt(), 2),
     DEAD("DEAD", 0xFFEF4444.toInt(), 3),
-    EMPTY("NO COOKIE", 0xFFF59E0B.toInt(), 4)
+    EMPTY("INVALID", 0xFFF59E0B.toInt(), 4)
 }
 
 data class CheckResult(
@@ -104,7 +104,12 @@ data class CheckResult(
     val cookies: List<CookieItem> = emptyList(),
     val note: String = "",
     val paid: Boolean = false,
-    val checkedAt: Long = System.currentTimeMillis()
+    val checkedAt: Long = System.currentTimeMillis(),
+    val session: Int = 0,
+    val plan: String = "",
+    val price: String = "",
+    val renews: String = "",
+    val accountStatus: String = ""
 ) {
     val cookieHeader: String get() = cookies.joinToString("; ") { "${it.name}=${it.value}" }
     val isUsable: Boolean get() = status == CheckStatus.HIT || status == CheckStatus.FREE
@@ -115,7 +120,9 @@ data class ActiveCookie(
     val title: String,
     val subtitle: String,
     val cookies: List<CookieItem>,
-    val setAt: Long = System.currentTimeMillis()
+    val setAt: Long = System.currentTimeMillis(),
+    val session: Int = 0,
+    val plan: String = ""
 ) {
     fun toJson(): JSONObject {
         val array = JSONArray()
@@ -125,6 +132,8 @@ data class ActiveCookie(
             put("title", title)
             put("subtitle", subtitle)
             put("setAt", setAt)
+            put("session", session)
+            put("plan", plan)
             put("cookies", array)
         }
     }
@@ -148,7 +157,9 @@ data class ActiveCookie(
                     title = obj.optString("title").ifBlank { platform.label },
                     subtitle = obj.optString("subtitle"),
                     cookies = list,
-                    setAt = obj.optLong("setAt", System.currentTimeMillis())
+                    setAt = obj.optLong("setAt", System.currentTimeMillis()),
+                    session = obj.optInt("session", 0),
+                    plan = obj.optString("plan")
                 )
             } catch (_: Exception) {
                 null
