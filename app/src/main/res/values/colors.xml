@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#06070F</color>
+    <color name="surface">#0B0F1C</color>
+    <color name="surface_high">#11182A</color>
+    <color name="surface_2">#161F35</color>
+    <color name="stroke">#1F2A44</color>
+    <color name="text">#F8FAFC</color>
+    <color name="text_dim">#CBD5E1</color>
+    <color name="muted">#8B9AB3</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+
+    <color name="nebula_violet">#8B5CF6</color>
+    <color name="nebula_violet_dark">#4C1D95</color>
+    <color name="nebula_cyan">#22D3EE</color>
+    <color name="nebula_pink">#F472B6</color>
+
+    <color name="success">#22C55E</color>
+    <color name="danger">#EF4444</color>
+    <color name="warning">#F59E0B</color>
+    <color name="info">#38BDF8</color>
+    <color name="gold">#FBBF24</color>
+
+    <color name="icon_bg">#070B18</color>
+    <color name="transparent">#00000000</color>
+</resources>

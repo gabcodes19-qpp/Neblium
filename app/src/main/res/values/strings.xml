@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Neblium</string>
+    <string name="url_hint">Search or enter address</string>
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="tabs">Tabs</string>
+    <string name="checker">Checker</string>
+    <string name="menu">Menu</string>
+    <string name="reload">Reload page</string>
+    <string name="privacy">Privacy shield</string>
+    <string name="cookie_checker">Cookie Checker</string>
+    <string name="update_available">Update available</string>
+    <string name="update_hint">Tap to see what&apos;s new</string>
+    <string name="import_zip">ZIP</string>
+    <string name="import_files">Files</string>
+    <string name="paste_cookie">Paste</string>
+    <string name="clear_results">Clear results</string>
+    <string name="active_cookie">Pinned active cookie</string>
+    <string name="use_cookie">Use cookie</string>
+    <string name="direct">Direct</string>
+    <string name="copy">Copy</string>
+    <string name="clear">Clear</string>
+    <string name="open_site">Open site</string>
+    <string name="no_checks_yet">No checks yet</string>
+</resources>
