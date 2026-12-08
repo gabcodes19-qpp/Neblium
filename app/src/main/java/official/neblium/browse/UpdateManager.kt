@@ -39,7 +39,7 @@ data class UpdateInfo(
 
 object UpdateManager {
 
-    private const val REPO = "Gabqoder/Neblium"
+    private const val REPO = "gabcodes19-qpp/Neblium"
     private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RELEASES_URL = "https://github.com/$REPO/releases/latest"
     private const val CHANNEL_ID = "neblium_updates"

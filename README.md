@@ -23,20 +23,25 @@ Package: `official.neblium.browse` · Min Android 8.0 (API 26)
 - Also accepts raw `Cookie:` headers, EditThisCookie / Cookie-Editor JSON,
   Netscape `cookies.txt`, JSON dictionaries and bare session tokens
 - Platform auto-detection: a mixed ZIP is checked for every platform it contains
-- Live progress and one result card per file, with hits sorted first
+- **Live check board** with running counters for premium, free, hits, invalid,
+  dead and errors, plus a row per file showing its session number
+- **Results window** when a run finishes, grouping premium, free and hit sessions
+- Every checked cookie keeps a stable **Session 1, Session 2, …** label that
+  survives tab switches, Direct/Open and leaving the checker
 - Result cards show account details:
   - **Roblox** — username, display name, Roblox ID, Robux, Premium, created date
   - **Cursor** — email, name, plan, billing cycle, user ID
   - **Netflix** — plan, streams, quality, country, membership status, email
   - **Claude** — email, name, organization, plan
-- **Use cookie** pins the session at the top of the checker
+- **Use cookie** pins the session at the top of the checker, with its session
+  number and subscription plan
 - **Direct** pins the session and opens the site already signed in
 - **Copy** copies the full cookie header
 - Pinned cookies survive app restarts and stay active until you log out on the
   site, clear them, or replace them with another session
 
 ### Updates
-- Checks `https://api.github.com/repos/Gabqoder/Neblium/releases/latest`
+- Checks `https://api.github.com/repos/gabcodes19-qpp/Neblium/releases/latest`
 - In-app update banner + dialog with the release notes and a download button
 - Notification with the new features listed
 - Downloads the signed APK and opens Android's installer

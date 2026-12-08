@@ -968,7 +968,7 @@ class MainActivity : AppCompatActivity() {
                         "with the Helium desktop project."
             )
             .setPositiveButton("GitHub") { _, _ ->
-                openExternal("https://github.com/Gabqoder/Neblium")
+                openExternal("https://github.com/gabcodes19-qpp/Neblium")
             }
             .setNegativeButton("Close", null)
             .show()
